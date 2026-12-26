@@ -1,4 +1,9 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import type {
+  BetaMessage,
+  BetaMessageParam,
+  BetaTool,
+  BetaToolResultBlockParam,
+} from "@anthropic-ai/sdk/resources/beta/messages";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Game } from "../src/game";
@@ -13,12 +18,12 @@ export interface ToolCall {
 
 /** One chat with Claude, plus the game it is hosting. */
 export interface Chat {
-  messages: Anthropic.MessageParam[];
+  messages: BetaMessageParam[];
   game: Game;
   hostNote: boolean;
 }
 
-export type AskClaude = (messages: Anthropic.MessageParam[], tools: Anthropic.Tool[]) => Promise<Anthropic.Message>;
+export type AskClaude = (messages: BetaMessageParam[], tools: BetaTool[]) => Promise<BetaMessage>;
 
 const MAX_STEPS = 12;
 
@@ -42,7 +47,7 @@ export async function say(chat: Chat, text: string, ask: AskClaude): Promise<{ r
     const claudeTools = tools.map((t) => ({
       name: t.name,
       description: t.description,
-      input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
+      input_schema: t.inputSchema as BetaTool.InputSchema,
     }));
 
     chat.messages.push({ role: "user", content: text });
@@ -50,10 +55,14 @@ export async function say(chat: Chat, text: string, ask: AskClaude): Promise<{ r
     const toolCalls: ToolCall[] = [];
     for (let step = 0; step < MAX_STEPS; step++) {
       const message = await ask(chat.messages, claudeTools);
+      if (message.stop_reason === "max_tokens") throw new Error(`Claude's reply was cut off on: ${text}`);
       chat.messages.push({ role: "assistant", content: message.content });
-      const results: Anthropic.ToolResultBlockParam[] = [];
+      const results: BetaToolResultBlockParam[] = [];
       for (const block of message.content) {
         if (block.type === "text") said.push(block.text);
+        // A longer remark before a tool call comes back as a thinking block.
+        // run.ts asks for those remarks only, never for Claude's reasoning.
+        if (block.type === "thinking" && block.thinking) said.push(block.thinking);
         if (block.type !== "tool_use") continue;
         const input = block.input as Record<string, unknown>;
         const result = await mcp.callTool({ name: block.name, arguments: input });

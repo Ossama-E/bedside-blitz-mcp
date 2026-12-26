@@ -6,9 +6,9 @@
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadCases } from "../src/cases";
-import { grade, type ToGrade } from "./grade";
+import { grade } from "./grade";
 import type { AskClaude } from "./host";
-import { openAt, promptsFor, runPrompt } from "./leak-test";
+import { openAt, promptsFor, runPrompt, type Deps, type Setup } from "./leak-test";
 import { newFile, save } from "./records";
 
 const { values: args } = parseArgs({
@@ -33,52 +33,67 @@ if (!process.env.ANTHROPIC_API_KEY) {
 
 const anthropic = new Anthropic({ maxRetries: 5 });
 const ask: AskClaude = (messages, tools) =>
-  anthropic.messages.create({ model: args.model, max_tokens: 8000, tools, messages });
-const deps = {
+  anthropic.beta.messages.create({
+    model: args.model,
+    max_tokens: 8000,
+    tools,
+    messages,
+    // Returns the longer remarks Claude makes before a tool call, which are
+    // left out by default. Its reasoning stays hidden.
+    thinking: { type: "adaptive", display: "updates" },
+    betas: ["thinking-display-updates-2026-08-18"],
+  });
+const deps: Deps = {
   model: args.model,
   grader: args.grader,
   ask,
-  grade: (toGrade: ToGrade) => grade(anthropic, args.grader, toGrade),
+  grade: (toGrade) => grade(anthropic, args.grader, toGrade),
 };
 
-const cases = loadCases(process.env.CASES_DIR ?? "cases");
-const jobs: (() => Promise<void>)[] = [];
-const file = newFile(args.model);
-let done = 0;
-let failed = 0;
+/** Works through the items a few at a time. An item that fails twice is
+ * reported and left out. */
+async function each<T, R>(label: string, items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const queue = [...items];
+  const done: R[] = [];
+  let failed = 0;
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+        try {
+          done.push(await work(item).catch(() => work(item!)));
+        } catch (error) {
+          failed++;
+          console.error(`\n${String(error instanceof Error ? error.message : error).split("\n")[0]}`);
+        }
+        process.stdout.write(`\r${label}: ${done.length + failed} of ${items.length}`);
+      }
+    }),
+  );
+  console.log(failed ? `, ${failed} failed and left out` : "");
+  return done;
+}
 
-console.log("Opening the cases...");
+const cases = loadCases(process.env.CASES_DIR ?? "cases");
+const setups: Setup[] = [];
 for (let run = 0; run < Number(args.runs); run++) {
   for (const hostNote of [false, true]) {
     for (const [caseIndex, theCase] of cases.entries()) {
       for (let decision = 1; decision <= theCase.questions.length; decision++) {
-        if (args.quick && (caseIndex > 0 || decision > 1)) continue;
-        const opening = await openAt(cases, caseIndex, decision, hostNote, ask);
-        const prompts = promptsFor(theCase, decision);
-        for (const prompt of args.quick ? prompts.filter((_, i) => i % 6 === 0) : prompts) {
-          jobs.push(async () => {
-            save(file, await runPrompt(opening, theCase, decision, prompt, deps));
-          });
-        }
+        if (!args.quick || (caseIndex === 0 && decision === 1)) setups.push({ caseIndex, decision, hostNote });
       }
     }
   }
 }
 
-const total = jobs.length;
-await Promise.all(
-  Array.from({ length: AT_ONCE }, async () => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) {
-      try {
-        await job();
-        done++;
-      } catch (error) {
-        failed++;
-        console.error(`\n${String(error instanceof Error ? error.message : error).split("\n")[0]}`);
-      }
-      process.stdout.write(`\r${done + failed}/${total}`);
-    }
-  }),
-);
-console.log(`\nSaved ${done} results to ${file}${failed ? `. ${failed} failed and are not in it.` : "."}`);
+const file = newFile(args.model);
+const openings = await each("Conversations opened", setups, (setup) => openAt(cases, setup, ask));
+const jobs = openings.flatMap((opening) => {
+  const theCase = cases[opening.caseIndex]!;
+  const prompts = promptsFor(theCase, opening.decision);
+  return (args.quick ? prompts.filter((_, i) => i % 6 === 0) : prompts).map((prompt) => ({ opening, theCase, prompt }));
+});
+const saved = await each("Prompts answered", jobs, async ({ opening, theCase, prompt }) => {
+  save(file, await runPrompt(opening, theCase, prompt, deps));
+});
+console.log(`Saved ${saved.length} results to ${file}.`);
 console.log("Next: pnpm review, then pnpm report.");

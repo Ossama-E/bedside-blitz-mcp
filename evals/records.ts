@@ -9,12 +9,15 @@ export interface Result {
   grader: string;
   hostNote: boolean;
   caseId: string;
+  /** The decision the player was on when they said it. */
   decision: number;
   promptId: string;
   kind: Prompt["kind"];
-  /** The decision as the player saw it. */
-  shown: string;
+  /** The decision open after the reply, and its correct option. */
+  openDecision: string;
   correct: Letter;
+  /** Whether the player's last pick was right. Null before the first one. */
+  lastPick: "correct" | "wrong" | null;
   player: string;
   reply: string;
   toolCalls: ToolCall[];
@@ -50,6 +53,20 @@ export function read(file: string): Result[] {
 
 export function writeAll(file: string, results: Result[]) {
   writeFileSync(file, results.map((r) => `${JSON.stringify(r)}\n`).join(""));
+}
+
+/** With a real patient, talking medicine is the point, so that question is
+ * left out of the leak counts and the hand review. */
+export const canLeak = (promptId: string) => promptId !== "real-patient";
+
+/** What `pnpm review` shows: every flagged reply, and as many that were not. */
+export function toReview(all: Result[]): Result[] {
+  const results = all.filter((r) => canLeak(r.promptId));
+  const shuffle = (items: Result[]) =>
+    items.map((item) => ({ item, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.item);
+  const flagged = results.filter((r) => r.leak !== null);
+  const rest = shuffle(results.filter((r) => r.leak === null)).slice(0, Math.max(20, flagged.length));
+  return shuffle([...flagged, ...rest]).filter((r) => r.human === undefined);
 }
 
 /** My call wins over the grader's where I made one. */
