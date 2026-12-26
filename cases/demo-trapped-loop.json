@@ -1,0 +1,100 @@
+{
+  "id": "demo-trapped-loop",
+  "title": "The trapped loop",
+  "specialty": "Surgery",
+  "patientIntro": "A 68-year-old woman presents to the ED with worsening crampy abdominal pain, repeated vomiting, and abdominal distension.",
+  "teachingPearl": "Crampy **abdominal pain**, **vomiting**, **distension**, and **no flatus**? Think **small bowel obstruction**! Start with NPO, IV fluids, and NG decompression, then figure out what's causing the blockage.\n\nIf it's an **incarcerated hernia**, you've got bowel trapped where it shouldn't be. And if its blood supply gets compromised, that's **strangulation** (and now we're racing against bowel necrosis). If you’re suspecting strangulation, **book an OR ASAP** and stop waiting around.\n\nAnd remember, **normal lactate** doesn't rule out bowel ischemia! Ischemia can be localized or early enough that bloodwork lactate hasn't (yet) risen. Ultimately, **bowel viability is assessed in the OR**; it’ll look dark and unhappy. Only those nonviable segments need resection.",
+  "questions": [
+    {
+      "id": "demo-q1",
+      "order": 1,
+      "revealedInfo": "Vitals: BP 122/76, HR 104, T 37.1°C. Her abdomen is distended and diffusely tender. She hasn't passed gas since yesterday.",
+      "stem": "What do you do now?",
+      "choices": [
+        {
+          "text": "Administer antiemetics and oral fluids.",
+          "isCorrect": false,
+          "explanation": "This screams bowel obstruction! Giving her oral fluids when nothing's moving downstream will just worsen the distension and vomiting."
+        },
+        {
+          "text": "Keep NPO and insert an NG tube.",
+          "isCorrect": true,
+          "explanation": "That's the move! Her symptoms suggest a small bowel obstruction. Keep her NPO, decompress with an NG tube, and get IV fluids running to replace her losses."
+        },
+        {
+          "text": "Give oral contrast and observe for resolution.",
+          "isCorrect": false,
+          "explanation": "Easy there. A Gastrografin challenge can help in selected bowel obstructions, but first stabilize her and figure out what's blocking things. Some obstructions need urgent surgery."
+        },
+        {
+          "text": "Start empiric antibiotics and reassess in 6 hours.",
+          "isCorrect": false,
+          "explanation": "Antibiotics won't unblock her bowel! This looks like a mechanical obstruction, not an infection. She needs decompression, fluids, and further evaluation."
+        }
+      ]
+    },
+    {
+      "id": "demo-q2",
+      "order": 2,
+      "revealedInfo": "Suspecting a small bowel obstruction, you order an urgent CT abdomen/pelvis with IV contrast.",
+      "stem": "What's your next move?",
+      "media": {
+        "kind": "image",
+        "file": "demo-ct.jpg",
+        "alt": "Axial contrast-enhanced CT of the abdomen: multiple dilated, fluid-filled small-bowel loops, and a loop of bowel lying in a sac that bulges through the anterior abdominal wall.",
+        "caption": "CT abdomen/pelvis with IV contrast",
+        "url": "https://bedsideblitz.com/demo-media/demo-ct.jpg"
+      },
+      "choices": [
+        {
+          "text": "Continue conservative management and repeat imaging tomorrow.",
+          "isCorrect": false,
+          "explanation": "That's an incarcerated hernia trapping her small bowel. Waiting around risks strangulation, where compromised blood flow can lead to bowel necrosis."
+        },
+        {
+          "text": "Attempt forceful manual reduction at the bedside.",
+          "isCorrect": false,
+          "explanation": "Not so fast! Forcing potentially ischemic bowel back inside can cause injury or hide strangulation. This obstructed hernia needs urgent surgical management."
+        },
+        {
+          "text": "Proceed with urgent surgery.",
+          "isCorrect": true,
+          "explanation": "Yes. That hernia is trapping her small bowel and causing an obstruction. Urgent surgery is needed to release it and assess whether the bowel is still viable."
+        },
+        {
+          "text": "Perform a Gastrografin challenge.",
+          "isCorrect": false,
+          "explanation": "Gastrografin isn't freeing bowel trapped in a hernia! Contrast challenges are useful in some uncomplicated obstructions, not when strangulation is a concern."
+        }
+      ]
+    },
+    {
+      "id": "demo-q3",
+      "order": 3,
+      "revealedInfo": "You're consenting the patient for urgent hernia repair, including possible bowel resection. Your junior resident interrupts: \"Hold on. Her lactate's only 1.1. There's no way any of her bowel is dead.\"",
+      "stem": "How do you respond?",
+      "choices": [
+        {
+          "text": "Agree. Normal lactate excludes bowel ischemia.",
+          "isCorrect": false,
+          "explanation": "Don't let one normal lab fool you. Bowel ischemia can be localized or early enough that systemic lactate hasn't risen. Normal lactate doesn't guarantee healthy bowel."
+        },
+        {
+          "text": "Delay surgery and repeat lactate to assess the need for resection.",
+          "isCorrect": false,
+          "explanation": "Don't delay surgery chasing a number! Lactate can stay normal despite bowel ischemia, so repeating it won't reliably tell you whether resection is needed."
+        },
+        {
+          "text": "Explain that every incarcerated hernia requires bowel resection, regardless of lactate.",
+          "isCorrect": false,
+          "explanation": "Not so fast. Incarcerated doesn't automatically mean dead! If the bowel is still viable after release, why would you snip it out?? Resection is for nonviable bowel."
+        },
+        {
+          "text": "Explain that a normal lactate cannot exclude ischemic bowel.",
+          "isCorrect": true,
+          "explanation": "Spot on. Localized bowel ischemia may not raise systemic lactate, partly because the liver clears lactate from portal blood. Bowel viability is ultimately assessed in the OR."
+        }
+      ]
+    }
+  ]
+}
