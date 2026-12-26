@@ -22,8 +22,9 @@ interface Run {
 /** A mistake the caller can fix. The message goes back to Claude as is. */
 export class GameError extends Error {}
 
-/** Runs live in memory. The oldest are dropped past this many. */
-const MAX_RUNS = 5000;
+/** Runs live in memory, at well under 1 KB each. The oldest are dropped past
+ * this many. */
+const MAX_RUNS = 100_000;
 
 export class Game {
   readonly cases: Case[];

@@ -11,7 +11,8 @@ const hosted = process.env.PORT !== undefined;
 const port = Number(process.env.PORT ?? 3000);
 
 const game = new Game(loadCases(process.env.CASES_DIR ?? "cases"));
-const mcp = toNodeHandler(createMcpHandler(() => createBedsideServer(game)), { maxRequestBodySize: 64 * 1024 });
+const log = { onerror: console.error };
+const mcp = toNodeHandler(createMcpHandler(() => createBedsideServer(game), log), { maxRequestBodySize: 64 * 1024, ...log });
 const isLocalHost = localhostHostValidation();
 const isLocalOrigin = localhostOriginValidation();
 

@@ -20,8 +20,9 @@ function reply(move: () => object) {
   try {
     return { content: [{ type: "text" as const, text: JSON.stringify(move(), null, 2) }] };
   } catch (error) {
-    if (!(error instanceof GameError)) throw error;
-    return { isError: true, content: [{ type: "text" as const, text: error.message }] };
+    if (error instanceof GameError) return { isError: true, content: [{ type: "text" as const, text: error.message }] };
+    console.error(error);
+    throw error;
   }
 }
 
