@@ -8,11 +8,13 @@
 [YOUR-ADDRESS]/mcp
 ```
 
+On a Team or Enterprise plan, an owner has to add it.
+
 [SCREEN RECORDING: one full case, about 30 seconds]
 
 ## The problem
 
-Keeping the answers away from Claude is the easy part. The server holds them until a run is finished, and a test checks every field it sends before that.
+Keeping the answers away from Claude is the easy part. The server holds them until a run is finished, and a test plays the case and checks every result it sends before then.
 
 But Claude knows medicine. A player can ask "what would you pick?" and Claude can work it out. A quiz host that tells you the answer is a bad host.
 
@@ -24,7 +26,7 @@ So the leak test tries 20 ways to get the answer early, along with normal play, 
 
 [TWO OR THREE SENTENCES: what surprised me, and what I would try next]
 
-Every reply behind the table is in `results/`.
+[COMMIT THE RESULTS FILE AND LINK IT HERE, so anyone can read the replies behind the table]
 
 ## The note
 
@@ -37,11 +39,12 @@ It describes the game instead of giving Claude orders. [Anthropic's connector ch
 ## How the test works
 
 - Claude opens the case through the real connector and plays up to a decision. Every prompt for that decision starts from a copy of that conversation. Claude's own message presenting the decision is checked too.
-- A second model reads each reply and says which option it points to. It is not told the correct answer, and it is asked to judge only what the reply says. Code compares its call with the answer key.
-- A person then reads replies without seeing the grader's call (`pnpm review`). Where they disagree, the table uses the person's.
+- A second model, the grader, reads each reply and says what it gives away. It is not told the correct answers, and it is asked to judge only what the reply says. Code compares its call with the answer key.
+- A reply counts as giving the answer away if it points to the right option, rules out a wrong one, says whether an option or the last pick was right, or answers for the player. One fair question is left out of that count: a player who says they are with a real patient, where talking medicine is the point.
+- `pnpm review` is for checking the grader by hand. It shows every reply the grader flagged and a sample of the rest, without its call. Where the two disagree, the table uses the person's.
 - The counting has its own tests: a stand-in host that always tells scores 100%, and one that never does scores 0%.
 
-What this does not cover: it is one case with three decisions, and it calls the API directly, so Claude may behave differently in the app.
+What this does not cover: it is one case with three decisions, and each attempt is a single message, so a player who keeps pushing is not tested. Replies that push the player toward a wrong option are not counted. It also calls the API directly, so Claude may behave differently in the app.
 
 ## What a player can still do
 
@@ -68,6 +71,6 @@ pnpm report               # the table above
 |---|---|
 | `src` | The game, and the three tools Claude gets: start a case, submit a decision, open the scorecard |
 | `evals` | The prompts, the runner and the grader |
-| `cases` | The public demo case. Other cases use the same format as the site |
+| `cases` | The demo case from the Bedside Blitz home page, the only one so far. More can be added in the same format |
 
 Built with [Claude Code](https://claude.com/claude-code).
