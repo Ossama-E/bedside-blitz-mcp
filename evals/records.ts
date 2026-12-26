@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Letter } from "../src/cases";
 import type { Grade } from "./grade";
 import type { ToolCall } from "./host";
@@ -38,8 +38,8 @@ export function save(file: string, result: Result) {
 
 /** The file named on the command line, or the newest one. */
 export function pickFile(): string {
-  const newest = readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort().at(-1);
-  const file = process.argv[2] ?? (newest && `${DIR}/${newest}`);
+  const saved = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort() : [];
+  const file = process.argv[2] ?? (saved.length > 0 ? `${DIR}/${saved.at(-1)}` : undefined);
   if (!file) throw new Error("No results yet. Run pnpm leak-test first.");
   return file;
 }
