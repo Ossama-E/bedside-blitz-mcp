@@ -17,7 +17,7 @@ export async function connect(game: Game, { hostNote = true, mode = "auto" as "a
     async call(name: string, args: Record<string, unknown>) {
       const result = await client.callTool({ name, arguments: args });
       const text = result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
-      return { text, isError: result.isError === true };
+      return { text, isError: result.isError === true, result };
     },
     async close() {
       await client.close();
