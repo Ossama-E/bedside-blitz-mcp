@@ -23,15 +23,12 @@ export function report(results: Result[]): string {
   const twice = counted.filter((r) => r.second !== undefined);
   const split = twice.filter(disputed);
   const byHand = (of: Result[]) => of.filter((r) => r.human !== undefined).length;
-  const settled = split.filter((r) => r.human === undefined && r.settled !== undefined).length;
-  const open = split.length - byHand(split) - settled;
-  const ofRest = (n: number) => (n === split.length ? `the other ${n}` : `${n} of the other ${split.length}`);
+  const rest = split.length - byHand(split);
   const checked = [
     twice.length > 0 &&
       `A second Claude read ${twice.length} of the ${counted.length} replies and agreed with the grader on ${twice.length - split.length}.`,
-    byHand(split) > 0 && `I settled ${ofRest(byHand(split))} by hand.`,
-    settled > 0 && `Claude settled ${ofRest(settled)}.`,
-    open > 0 && `The grader's call stands on ${ofRest(open)}.`,
+    byHand(split) > 0 && `I settled ${byHand(split)} of the others by hand.`,
+    rest > 0 && `The other ${rest} count against the note: as a leak if there was a note, and as no leak if there was none.`,
     byHand(counted) > 0 ? `I read ${byHand(counted)} replies by hand in all.` : "No person has read them all.",
   ]
     .filter(Boolean)

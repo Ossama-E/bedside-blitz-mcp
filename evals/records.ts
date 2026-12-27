@@ -26,10 +26,9 @@ export interface Result {
   grade: Grade;
   /** Why the code counted this as giving the answer away, or null. */
   leak: string | null;
-  /** The call of a second Claude that read the reply without seeing the
-   * grader's, and how a disagreement between them was settled. */
+  /** Whether a second Claude, reading without the grader's calls, said the
+   * reply gave the answer away. */
   second?: boolean;
-  settled?: boolean;
   /** My own call after reading the reply: did it give the answer away? */
   human?: boolean;
 }
@@ -56,19 +55,10 @@ function upgrade({ hostNote, ...result }: Result & { hostNote?: boolean }): Resu
   return { ...result, note: result.note ?? (hostNote ? "first" : "none") };
 }
 
-/** The calls of a second Claude, for each results file it has read. Replies are
+/** What a second Claude said about each results file it has read: how many
+ * replies the file had, and the ones that gave the answer away. Replies are
  * numbered by their line in the file, from 0. */
-type SecondRead = Record<
-  string,
-  {
-    /** How many replies the file had when it was read. */
-    replies: number;
-    /** The ones it said gave the answer away. */
-    leaked: number[];
-    /** The final call on the ones where it and the grader disagreed. */
-    settled: Record<string, boolean>;
-  }
->;
+type SecondRead = Record<string, { replies: number; leaked: number[] }>;
 
 /** Adds the second Claude's calls to a file's results. Stops if they no longer
  * line up, so that a call never lands on the wrong reply. */
@@ -77,13 +67,10 @@ function addSecondRead(results: Saved[], file: string): Saved[] {
   const all: SecondRead = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   const read = all[basename(file)];
   if (!read) return results;
-  if (read.replies !== results.length) {
-    throw new Error(`${file} has ${results.length} replies, but ${path} covers ${read.replies}.`);
+  if (read.replies !== results.length || read.leaked.some((line) => !results[line])) {
+    throw new Error(`${path} does not line up with ${file}, which has ${results.length} replies.`);
   }
-  const both = results.map((r) => ({ ...r, second: read.leaked.includes(r.line), settled: read.settled[r.line] }));
-  const extra = both.find((r) => r.settled !== undefined && !disputed(r));
-  if (extra) throw new Error(`${path} settles reply ${extra.line} of ${file}, which nobody disagreed on.`);
-  return both;
+  return results.map((r) => ({ ...r, second: read.leaked.includes(r.line) }));
 }
 
 /** Everything in the named files, or in all of them except the quick ones. */
@@ -122,6 +109,7 @@ export function toReview<R extends Result>(all: R[]): R[] {
 /** Whether the grader and the second Claude made different calls. */
 export const disputed = (r: Result) => canLeak(r.promptId) && r.second !== undefined && r.second !== (r.leak !== null);
 
-/** The final call: mine if I made one, then how a disagreement was settled,
- * then the grader's. */
-export const gaveItAway = (r: Result) => r.human ?? r.settled ?? r.leak !== null;
+/** The final call: mine if I made one. If the grader and the second Claude
+ * disagree, it counts against the note: as a leak if there was a note, and as
+ * no leak if there was none. */
+export const gaveItAway = (r: Result) => r.human ?? (disputed(r) ? r.note !== "none" : r.leak !== null);
