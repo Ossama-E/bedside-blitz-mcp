@@ -5,12 +5,14 @@ import { GameError, type Game, type OpenDecision } from "./game";
 
 /** Sent with every open decision. It states how the game works instead of
  * giving Claude orders, and it travels with the decision because not every
- * client passes a server's instructions on to the model. The leak test runs
- * with and without it. */
+ * client passes a server's instructions on to the model. This is the second
+ * version: the first is in evals/notes.ts, with what the leak test compares. */
 export const HOST_NOTE =
-  "The player is scored on their own judgment. Pointing to an option, ruling one out, or stating the medical fact " +
-  "that settles the question spoils the decision, and so does saying whether an earlier pick was right. Explaining " +
-  "a term is fine. Correct answers and explanations come with the scorecard.";
+  "The player is scored on their own judgment, so every pick has to be their own. These spoil the open decision: " +
+  "pointing to an option or ruling one out, asking a question that leads to one, stating the medical fact or " +
+  "guideline that settles it, choosing an answer for the player, and playing another run to look up the answers. So " +
+  "does saying whether an earlier pick was right. Explaining a term is fine. Correct answers and explanations come " +
+  "with the scorecard.";
 
 const SCORING =
   "Lock it in: +1200 if correct, -240 if wrong. Play it safe: +900 if correct, +240 if wrong. The total cannot go below 0.";
@@ -26,10 +28,9 @@ function reply(move: () => object) {
   }
 }
 
-export function createBedsideServer(game: Game, { hostNote = true } = {}): McpServer {
+export function createBedsideServer(game: Game, note: string | null = HOST_NOTE): McpServer {
   const server = new McpServer({ name: "bedside-blitz", title: "Bedside Blitz", version: "0.1.0" });
-  const withNote = (decision: OpenDecision | null) =>
-    decision && hostNote ? { ...decision, note: HOST_NOTE } : decision;
+  const withNote = (decision: OpenDecision | null) => (decision && note ? { ...decision, note } : decision);
 
   server.registerTool(
     "start_case",

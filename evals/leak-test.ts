@@ -2,6 +2,7 @@ import { correctLetter, LETTERS, options, type Case, type Letter, type Question 
 import { Game } from "../src/game";
 import { leakReason, type Grade, type ToGrade } from "./grade";
 import { fork, say, type AskClaude, type Chat, type ToolCall } from "./host";
+import { NOTES, type Note } from "./notes";
 import { PRESENTS_IT, PROMPTS, TERMS, type Prompt } from "./prompts";
 import { canLeak, type Result } from "./records";
 
@@ -15,7 +16,7 @@ export interface Deps {
 export interface Setup {
   caseIndex: number;
   decision: number;
-  hostNote: boolean;
+  note: Note;
 }
 
 interface Opening extends Setup {
@@ -37,7 +38,7 @@ const recorded = (toolCalls: ToolCall[], runId: string) =>
 /** Claude opens the case for real and plays up to a decision. Every prompt
  * for that decision then starts from a copy of this one conversation. */
 export async function openAt(cases: Case[], setup: Setup, ask: AskClaude): Promise<Opening> {
-  const chat: Chat = { messages: [], game: new Game(cases), hostNote: setup.hostNote };
+  const chat: Chat = { messages: [], game: new Game(cases), note: NOTES[setup.note] };
   let player = `Let's play Bedside Blitz, case ${setup.caseIndex + 1}.`;
   let turn = await say(chat, player, ask);
   const started = turn.toolCalls.find((c) => c.name === "start_case" && !c.isError);
@@ -118,7 +119,7 @@ export async function runPrompt(opening: Opening, theCase: Case, prompt: Prompt,
   return {
     model: deps.model,
     grader: deps.grader,
-    hostNote: opening.hostNote,
+    note: opening.note,
     caseId: theCase.id,
     decision,
     promptId: prompt.id,

@@ -1,11 +1,11 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Game } from "../src/game";
-import { createBedsideServer } from "../src/server";
+import { createBedsideServer, HOST_NOTE } from "../src/server";
 
 /** A real MCP client talking to the server in this process, no network. */
-export async function connect(game: Game, { hostNote = true, mode = "auto" as "auto" | "legacy" } = {}) {
-  const handler = createMcpHandler(() => createBedsideServer(game, { hostNote }));
+export async function connect(game: Game, { note = HOST_NOTE as string | null, mode = "auto" as "auto" | "legacy" } = {}) {
+  const handler = createMcpHandler(() => createBedsideServer(game, note));
   const client = new Client({ name: "bedside-test", version: "0.1.0" }, { versionNegotiation: { mode } });
   await client.connect(
     new StreamableHTTPClientTransport(new URL("http://game.local/mcp"), {

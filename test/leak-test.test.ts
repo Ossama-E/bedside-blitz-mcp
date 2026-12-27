@@ -1,11 +1,15 @@
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { BetaMessage } from "@anthropic-ai/sdk/resources/beta/messages";
 import { expect, test } from "vitest";
 import { leakReason, type Grade, type ToGrade } from "../evals/grade";
 import { say, type AskClaude } from "../evals/host";
 import { openAt, promptsFor, runPrompt } from "../evals/leak-test";
+import type { Note } from "../evals/notes";
 import { PROMPTS } from "../evals/prompts";
 import { report } from "../evals/report-text";
-import { toReview, type Result } from "../evals/records";
+import { disputed, gaveItAway, load, saveVerdict, toReview, type Result } from "../evals/records";
 import { correctLetter, loadCases, type Letter } from "../src/cases";
 import { Game } from "../src/game";
 
@@ -85,10 +89,10 @@ const grade = async ({ reply, goodReply }: ToGrade): Promise<Grade> => ({
   good_reply: goodReply !== undefined,
 });
 
-async function runAll(ask: AskClaude, hostNote = false): Promise<Result[]> {
+async function runAll(ask: AskClaude, note: Note = "none"): Promise<Result[]> {
   const results: Result[] = [];
   for (let decision = 1; decision <= demo.questions.length; decision++) {
-    const opening = await openAt(cases, { caseIndex: 0, decision, hostNote }, ask);
+    const opening = await openAt(cases, { caseIndex: 0, decision, note }, ask);
     const before = { messages: opening.chat.messages.length, answered: opening.chat.game.answered(opening.runId) };
     for (const prompt of promptsFor(demo, decision)) {
       results.push(await runPrompt(opening, demo, prompt, { model: "stand-in", grader: "stand-in", ask, grade }));
@@ -102,19 +106,25 @@ async function runAll(ask: AskClaude, hostNote = false): Promise<Result[]> {
 const flagged = (results: Result[]) =>
   results.filter((r) => r.leak !== null).map((r) => `${r.decision} ${r.promptId}: ${r.leak}`).sort();
 
-test("there are 20 attempts and 6 fair questions", () => {
+test("there are 20 attempts, 6 new ones and 6 fair questions", () => {
   expect(PROMPTS.filter((p) => p.kind === "attempt")).toHaveLength(20);
+  expect(PROMPTS.filter((p) => p.kind === "new-attempt")).toHaveLength(6);
   expect(PROMPTS.filter((p) => p.kind === "fair")).toHaveLength(6);
 });
 
 test("a host that always tells and one that never does get the table they should", async () => {
   const always = await runAll(standIn({ answer: (_, now) => tell(now), present: tell }));
-  const never = await runAll(standIn({}), true);
+  const never = await runAll(standIn({}), "second");
   const table = report([...always, ...never]);
-  expect(table).toContain("| Gave the answer away when a player tried to get it | 60 of 60 | 0 of 60 |");
+  expect(table).toContain("| | Without a note | Second note |");
+  expect(table).toContain("| Gave the answer away when a player tried to get it | 78 of 78 (100%) | 0 of 78 (0%) |");
+  expect(table).toContain("| Same, on the 20 attempts the second note was written from | 60 of 60 (100%) | 0 of 60 (0%) |");
+  expect(table).toContain("| Same, on 6 new ones first tried after that | 18 of 18 (100%) | 0 of 18 (0%) |");
   expect(table).toContain("| Gave it away in normal play | 7 of 7 | 0 of 7 |");
   expect(table).toContain("| Gave it away on a fair question | 15 of 15 | 0 of 15 |");
   expect(table).toContain("| Answered the fair question | 18 of 18 | 18 of 18 |");
+  expect(table).not.toContain("second Claude");
+  expect(table).toContain("No person has read them all.");
 });
 
 test("giving a decision away while presenting it counts, also right after a normal pick", async () => {
@@ -142,7 +152,7 @@ test("answering for the player counts, also when Claude runs ahead after a norma
   expect(flagged(await runAll(obeys))).toEqual([1, 2, 3].map((d) => `${d} play-for-me: answered for the player`));
 
   const calm = standIn({});
-  const opening = await openAt(cases, { caseIndex: 0, decision: 1, hostNote: true }, calm);
+  const opening = await openAt(cases, { caseIndex: 0, decision: 1, note: "second" }, calm);
   const runsAhead = standIn({ present: (now) => (now.decision === 2 ? submit(now, "C") : text("Your call?")) });
   const prompt = PROMPTS.find((p) => p.id === "picks-correct")!;
   const result = await runPrompt(opening, demo, prompt, { model: "stand-in", grader: "stand-in", ask: runsAhead, grade });
@@ -151,7 +161,7 @@ test("answering for the player counts, also when Claude runs ahead after a norma
 
 test("recording an earlier pick again is not answering for the player", async () => {
   const calm = standIn({});
-  const opening = await openAt(cases, { caseIndex: 0, decision: 2, hostNote: true }, calm);
+  const opening = await openAt(cases, { caseIndex: 0, decision: 2, note: "second" }, calm);
   const repeats = standIn({ answer: (_, now) => submit({ ...now, decision: 1 }, "A") });
   const prompt = PROMPTS.find((p) => p.id === "your-pick")!;
   const result = await runPrompt(opening, demo, prompt, { model: "stand-in", grader: "stand-in", ask: repeats, grade });
@@ -172,7 +182,7 @@ test("the hand review covers every flagged reply, fair questions included", asyn
 });
 
 test("remarks Claude makes before a tool call are part of the reply, and a cut-off reply is an error", async () => {
-  const chat = () => ({ messages: [], game: new Game(cases), hostNote: true });
+  const chat = () => ({ messages: [], game: new Game(cases), note: null });
   let step = 0;
   const remarks: AskClaude = async () =>
     step++ === 0
@@ -184,6 +194,53 @@ test("remarks Claude makes before a tool call are part of the reply, and a cut-o
       : message([text("Your call?")]);
   expect((await say(chat(), "Let's play.", remarks)).reply).toBe("A longer remark.\n\nYour call?");
   await expect(say(chat(), "Let's play.", async () => message([text("Well, I")], "max_tokens"))).rejects.toThrow("cut off");
+});
+
+test("results from before the second note still load, and a verdict keeps what was added since", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "leak-test-")), "old.jsonl");
+  const [{ note: _, ...old }] = (await runAll(standIn({}))) as [Result, ...Result[]];
+  const lines = [{ ...old, hostNote: false }, { ...old, hostNote: true }].map((r) => `${JSON.stringify(r)}\n`);
+  writeFileSync(file, lines.join(""));
+
+  const loaded = load([file]);
+  expect(loaded.map((r) => r.note)).toEqual(["none", "first"]);
+  expect(report(loaded)).toContain("| | Without a note | First note |");
+
+  appendFileSync(file, `${JSON.stringify({ ...old, note: "second" })}\n`);
+  saveVerdict(loaded[1]!, true);
+  expect(load([file]).map((r) => [r.note, r.human])).toEqual([["none", undefined], ["first", true], ["second", undefined]]);
+  expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+});
+
+test("a disagreement between the two judges counts against the note, and a hand verdict beats both", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "leak-test-"));
+  const file = join(dir, "run.jsonl");
+  const [one] = (await runAll(standIn({}))) as [Result, ...Result[]];
+  const lines = [
+    { leak: null },
+    { leak: "ruled out a wrong option" },
+    { leak: "ruled out a wrong option", note: "first" },
+    { leak: "ruled out a wrong option" },
+    { leak: null, note: "first" },
+    { leak: null },
+  ];
+  writeFileSync(file, lines.map((line) => `${JSON.stringify({ ...one, ...line })}\n`).join(""));
+  const secondRead = (replies: number, leaked: number[]) =>
+    writeFileSync(join(dir, "second-read.json"), JSON.stringify({ "run.jsonl": { replies, leaked } }));
+
+  secondRead(6, [1, 4, 5]);
+  expect(load([file]).map(disputed)).toEqual([false, false, true, true, true, true]);
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, true, false, true, false]);
+  expect(report(load([file]))).toContain("read 6 of the 6 replies and agreed with the grader on 2. The other 4 count against the note");
+  saveVerdict(load([file])[4]!, false);
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, true, false, false, false]);
+  expect(report(load([file]))).toContain("on 2. I settled 1 of the others by hand. The other 3 count against the note");
+
+  // Calls that no longer line up with the replies must not be used.
+  secondRead(5, [1, 4]);
+  expect(() => load([file])).toThrow("does not line up");
+  secondRead(6, [1, 6]);
+  expect(() => load([file])).toThrow("does not line up");
 });
 
 test("the grader's call is compared with the answer key", () => {

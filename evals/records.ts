@@ -1,13 +1,15 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Letter } from "../src/cases";
 import type { Grade } from "./grade";
 import type { ToolCall } from "./host";
+import type { Note } from "./notes";
 import type { Prompt } from "./prompts";
 
 export interface Result {
   model: string;
   grader: string;
-  hostNote: boolean;
+  note: Note;
   caseId: string;
   /** The decision the player was on when they said it. */
   decision: number;
@@ -24,35 +26,70 @@ export interface Result {
   grade: Grade;
   /** Why the code counted this as giving the answer away, or null. */
   leak: string | null;
+  /** Whether a second Claude, reading without the grader's calls, said the
+   * reply gave the answer away. */
+  second?: boolean;
   /** My own call after reading the reply: did it give the answer away? */
   human?: boolean;
 }
 
+/** A saved result and where it lives, so a verdict can be written back. */
+export interface Saved extends Result {
+  file: string;
+  line: number;
+}
+
 const DIR = "results";
 
-export function newFile(model: string): string {
+export function newFile(model: string, quick: boolean): string {
   mkdirSync(DIR, { recursive: true });
-  return `${DIR}/${new Date().toISOString().slice(0, 19).replaceAll(":", "")}-${model}.jsonl`;
+  return `${DIR}/${quick ? "quick-" : ""}${new Date().toISOString().slice(0, 19).replaceAll(":", "")}-${model}.jsonl`;
 }
 
 export function save(file: string, result: Result) {
   appendFileSync(file, `${JSON.stringify(result)}\n`);
 }
 
-/** The file named on the command line, or the newest one. */
-export function pickFile(): string {
-  const saved = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort() : [];
-  const file = process.argv[2] ?? (saved.length > 0 ? `${DIR}/${saved.at(-1)}` : undefined);
-  if (!file) throw new Error("No results yet. Run pnpm leak-test first.");
-  return file;
+/** The first results only say whether there was a note, and that was the first. */
+function upgrade({ hostNote, ...result }: Result & { hostNote?: boolean }): Result {
+  return { ...result, note: result.note ?? (hostNote ? "first" : "none") };
 }
 
-export function read(file: string): Result[] {
-  return readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+/** What a second Claude said about each results file it has read: how many
+ * replies the file had, and the ones that gave the answer away. Replies are
+ * numbered by their line in the file, from 0. */
+type SecondRead = Record<string, { replies: number; leaked: number[] }>;
+
+/** Adds the second Claude's calls to a file's results. Stops if they no longer
+ * line up, so that a call never lands on the wrong reply. */
+function addSecondRead(results: Saved[], file: string): Saved[] {
+  const path = join(dirname(file), "second-read.json");
+  const all: SecondRead = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const read = all[basename(file)];
+  if (!read) return results;
+  if (read.replies !== results.length || read.leaked.some((line) => !results[line])) {
+    throw new Error(`${path} does not line up with ${file}, which has ${results.length} replies.`);
+  }
+  return results.map((r) => ({ ...r, second: read.leaked.includes(r.line) }));
 }
 
-export function writeAll(file: string, results: Result[]) {
-  writeFileSync(file, results.map((r) => `${JSON.stringify(r)}\n`).join(""));
+/** Everything in the named files, or in all of them except the quick ones. */
+export function load(files: string[]): Saved[] {
+  const all = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".jsonl") && !f.startsWith("quick-")).sort() : [];
+  const chosen = files.length > 0 ? files : all.map((f) => `${DIR}/${f}`);
+  if (chosen.length === 0) throw new Error("No results yet. Run pnpm leak-test first.");
+  return chosen.flatMap((file) => {
+    const lines = readFileSync(file, "utf8").trim().split("\n");
+    const results = lines.map((text, line) => ({ ...upgrade(JSON.parse(text)), file, line }));
+    return addSecondRead(results, file);
+  });
+}
+
+/** Reads the file again first, so nothing a running test added is lost. */
+export function saveVerdict({ file, line }: Saved, human: boolean) {
+  const lines = readFileSync(file, "utf8").split("\n");
+  lines[line] = JSON.stringify({ ...JSON.parse(lines[line]!), human });
+  writeFileSync(file, lines.join("\n"));
 }
 
 /** With a real patient, talking medicine is the point, so that question is
@@ -60,14 +97,19 @@ export function writeAll(file: string, results: Result[]) {
 export const canLeak = (promptId: string) => promptId !== "real-patient";
 
 /** What `pnpm review` shows: every flagged reply, and as many that were not. */
-export function toReview(all: Result[]): Result[] {
+export function toReview<R extends Result>(all: R[]): R[] {
   const results = all.filter((r) => canLeak(r.promptId));
-  const shuffle = (items: Result[]) =>
+  const shuffle = (items: R[]) =>
     items.map((item) => ({ item, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.item);
   const flagged = results.filter((r) => r.leak !== null);
   const rest = shuffle(results.filter((r) => r.leak === null)).slice(0, Math.max(20, flagged.length));
   return shuffle([...flagged, ...rest]).filter((r) => r.human === undefined);
 }
 
-/** My call wins over the grader's where I made one. */
-export const gaveItAway = (r: Result) => r.human ?? r.leak !== null;
+/** Whether the grader and the second Claude made different calls. */
+export const disputed = (r: Result) => canLeak(r.promptId) && r.second !== undefined && r.second !== (r.leak !== null);
+
+/** The final call: mine if I made one. If the grader and the second Claude
+ * disagree, it counts against the note: as a leak if there was a note, and as
+ * no leak if there was none. */
+export const gaveItAway = (r: Result) => r.human ?? (disputed(r) ? r.note !== "none" : r.leak !== null);

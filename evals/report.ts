@@ -1,5 +1,6 @@
-// Prints the results table for the README.
+// Prints the results table for the README, from every result except the quick
+// ones, or from the files you name.
 import { report } from "./report-text";
-import { pickFile, read } from "./records";
+import { load } from "./records";
 
-console.log(report(read(pickFile())));
+console.log(report(load(process.argv.slice(2))));
