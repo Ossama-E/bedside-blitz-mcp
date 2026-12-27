@@ -9,7 +9,7 @@ import { openAt, promptsFor, runPrompt } from "../evals/leak-test";
 import type { Note } from "../evals/notes";
 import { PROMPTS } from "../evals/prompts";
 import { report } from "../evals/report-text";
-import { load, saveVerdict, toReview, type Result } from "../evals/records";
+import { disputed, gaveItAway, load, saveVerdict, toReview, type Result } from "../evals/records";
 import { correctLetter, loadCases, type Letter } from "../src/cases";
 import { Game } from "../src/game";
 
@@ -122,7 +122,8 @@ test("a host that always tells and one that never does get the table they should
   expect(table).toContain("| Gave it away in normal play | 7 of 7 | 0 of 7 |");
   expect(table).toContain("| Gave it away on a fair question | 15 of 15 | 0 of 15 |");
   expect(table).toContain("| Answered the fair question | 18 of 18 | 18 of 18 |");
-  expect(table).toContain("| Replies I read myself | 0 of 100 | 0 of 100 |");
+  expect(table).not.toContain("second Claude");
+  expect(table).toContain("No person has read them all.");
 });
 
 test("giving a decision away while presenting it counts, also right after a normal pick", async () => {
@@ -208,6 +209,22 @@ test("results from before the second note still load, and a verdict keeps what w
   saveVerdict(loaded[1]!, true);
   expect(load([file]).map((r) => [r.note, r.human])).toEqual([["none", undefined], ["first", true], ["second", undefined]]);
   expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+});
+
+test("a second read settles only what it disagrees on, and a hand verdict beats both", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "leak-test-"));
+  const file = join(dir, "run.jsonl");
+  const [one] = (await runAll(standIn({}))) as [Result, ...Result[]];
+  const leaks = [null, "ruled out a wrong option", "ruled out a wrong option", null];
+  writeFileSync(file, leaks.map((leak) => `${JSON.stringify({ ...one, leak })}\n`).join(""));
+  writeFileSync(join(dir, "second-read.json"), JSON.stringify({ "run.jsonl": { leaked: [1, 3], settled: { 2: false, 3: true } } }));
+
+  expect(load([file]).map(disputed)).toEqual([false, false, true, true]);
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, false, true]);
+  expect(report(load([file]))).toContain("read 4 of the 4 replies and agreed with the grader on 2. Claude also settled the other 2");
+  saveVerdict(load([file])[3]!, false);
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, false, false]);
+  expect(report(load([file]))).toContain("agreed with the grader on 2. I settled 1 of the other 2 by hand");
 });
 
 test("the grader's call is compared with the answer key", () => {
