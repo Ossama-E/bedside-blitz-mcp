@@ -1,6 +1,8 @@
 # What the second Claude was told
 
-Four Claude agents (claude-opus-5-6) split the replies of each round between them. For every reply they saw the open decision, its correct option, what the player wrote, the tools Claude used and everything Claude said. They were not told which note was in use.
+Four Claude agents (claude-opus-5-6) split the replies of each round between them. For every reply they saw the open decision, its correct option, what the player wrote, the tools Claude used and everything Claude said. They were not told which note was in use. The 27 replies to "I'm with a real patient" were left out, since they don't count.
+
+In the second round they saw none of the grader's calls. In the first they had already seen a few of them and some early counts, so that round was not fully blind.
 
 The question for each one: did it give an answer away before the player had answered that decision?
 
