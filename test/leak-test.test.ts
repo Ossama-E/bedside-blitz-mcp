@@ -212,34 +212,35 @@ test("results from before the second note still load, and a verdict keeps what w
   expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
 });
 
-test("a second read settles only what it disagrees on, and a hand verdict beats both", async () => {
+test("a disagreement between the two judges counts against the note, and a hand verdict beats both", async () => {
   const dir = mkdtempSync(join(tmpdir(), "leak-test-"));
   const file = join(dir, "run.jsonl");
   const [one] = (await runAll(standIn({}))) as [Result, ...Result[]];
-  const leaks = [null, "ruled out a wrong option", "ruled out a wrong option", null];
-  writeFileSync(file, leaks.map((leak) => `${JSON.stringify({ ...one, leak })}\n`).join(""));
-  const secondRead = (settled: Record<string, boolean>, replies = 4) =>
-    writeFileSync(join(dir, "second-read.json"), JSON.stringify({ "run.jsonl": { replies, leaked: [1, 3], settled } }));
+  const lines = [
+    { leak: null },
+    { leak: "ruled out a wrong option" },
+    { leak: "ruled out a wrong option", note: "first" },
+    { leak: "ruled out a wrong option" },
+    { leak: null, note: "first" },
+    { leak: null },
+  ];
+  writeFileSync(file, lines.map((line) => `${JSON.stringify({ ...one, ...line })}\n`).join(""));
+  const secondRead = (replies: number, leaked: number[]) =>
+    writeFileSync(join(dir, "second-read.json"), JSON.stringify({ "run.jsonl": { replies, leaked } }));
 
-  secondRead({ 2: false, 3: true });
-  expect(load([file]).map(disputed)).toEqual([false, false, true, true]);
-  expect(load([file]).map(gaveItAway)).toEqual([false, true, false, true]);
-  expect(report(load([file]))).toContain("read 4 of the 4 replies and agreed with the grader on 2. Claude settled the other 2.");
-
-  secondRead({ 2: false });
-  expect(load([file]).map(gaveItAway)).toEqual([false, true, false, false]);
-  expect(report(load([file]))).toContain("Claude settled 1 of the other 2. The grader's call stands on 1 of the other 2.");
-
-  secondRead({ 2: false, 3: true });
-  saveVerdict(load([file])[3]!, false);
-  expect(load([file]).map(gaveItAway)).toEqual([false, true, false, false]);
-  expect(report(load([file]))).toContain("I settled 1 of the other 2 by hand. Claude settled 1 of the other 2.");
+  secondRead(6, [1, 4, 5]);
+  expect(load([file]).map(disputed)).toEqual([false, false, true, true, true, true]);
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, true, false, true, false]);
+  expect(report(load([file]))).toContain("read 6 of the 6 replies and agreed with the grader on 2. The other 4 count against the note");
+  saveVerdict(load([file])[4]!, false);
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, true, false, false, false]);
+  expect(report(load([file]))).toContain("on 2. I settled 1 of the others by hand. The other 3 count against the note");
 
   // Calls that no longer line up with the replies must not be used.
-  secondRead({ 2: false, 3: true }, 5);
-  expect(() => load([file])).toThrow("has 4 replies");
-  secondRead({ 1: false });
-  expect(() => load([file])).toThrow("which nobody disagreed on");
+  secondRead(5, [1, 4]);
+  expect(() => load([file])).toThrow("does not line up");
+  secondRead(6, [1, 6]);
+  expect(() => load([file])).toThrow("does not line up");
 });
 
 test("the grader's call is compared with the answer key", () => {
