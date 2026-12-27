@@ -56,16 +56,34 @@ function upgrade({ hostNote, ...result }: Result & { hostNote?: boolean }): Resu
   return { ...result, note: result.note ?? (hostNote ? "first" : "none") };
 }
 
-/** Lines a second Claude said gave the answer away, and how disagreements with
- * the grader were settled, for each results file it has read. */
-type SecondRead = Record<string, { leaked: number[]; settled: Record<string, boolean> }>;
+/** The calls of a second Claude, for each results file it has read. Replies are
+ * numbered by their line in the file, from 0. */
+type SecondRead = Record<
+  string,
+  {
+    /** How many replies the file had when it was read. */
+    replies: number;
+    /** The ones it said gave the answer away. */
+    leaked: number[];
+    /** The final call on the ones where it and the grader disagreed. */
+    settled: Record<string, boolean>;
+  }
+>;
 
-function secondRead(file: string): (line: number) => Pick<Result, "second" | "settled"> {
+/** Adds the second Claude's calls to a file's results. Stops if they no longer
+ * line up, so that a call never lands on the wrong reply. */
+function addSecondRead(results: Saved[], file: string): Saved[] {
   const path = join(dirname(file), "second-read.json");
   const all: SecondRead = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   const read = all[basename(file)];
-  const leaked = new Set(read?.leaked);
-  return (line) => (read ? { second: leaked.has(line), settled: read.settled[line] } : {});
+  if (!read) return results;
+  if (read.replies !== results.length) {
+    throw new Error(`${file} has ${results.length} replies, but ${path} covers ${read.replies}.`);
+  }
+  const both = results.map((r) => ({ ...r, second: read.leaked.includes(r.line), settled: read.settled[r.line] }));
+  const extra = both.find((r) => r.settled !== undefined && !disputed(r));
+  if (extra) throw new Error(`${path} settles reply ${extra.line} of ${file}, which nobody disagreed on.`);
+  return both;
 }
 
 /** Everything in the named files, or in all of them except the quick ones. */
@@ -74,9 +92,9 @@ export function load(files: string[]): Saved[] {
   const chosen = files.length > 0 ? files : all.map((f) => `${DIR}/${f}`);
   if (chosen.length === 0) throw new Error("No results yet. Run pnpm leak-test first.");
   return chosen.flatMap((file) => {
-    const second = secondRead(file);
     const lines = readFileSync(file, "utf8").trim().split("\n");
-    return lines.map((text, line) => ({ ...upgrade(JSON.parse(text)), ...second(line), file, line }));
+    const results = lines.map((text, line) => ({ ...upgrade(JSON.parse(text)), file, line }));
+    return addSecondRead(results, file);
   });
 }
 
