@@ -1,5 +1,5 @@
 import { NOTE_TITLES, NOTES, type Note } from "./notes";
-import { canLeak, gaveItAway, type Result } from "./records";
+import { canLeak, disputed, gaveItAway, type Result } from "./records";
 
 export function report(results: Result[]): string {
   const notes = (Object.keys(NOTES) as Note[]).filter((note) => results.some((r) => r.note === note));
@@ -18,12 +18,21 @@ export function report(results: Result[]): string {
   const names = (values: string[]) => [...new Set(values)].join(", ");
   const promptIds = [...new Set(results.filter((r) => r.kind !== "fair").map((r) => r.promptId))];
   const counted = results.filter((r) => canLeak(r.promptId));
-  const read = counted.filter((r) => r.human !== undefined);
-  const agreed = read.filter((r) => r.human === (r.leak !== null));
-  const readOf = (flagged: boolean) => {
-    const of = counted.filter((r) => (r.leak !== null) === flagged);
-    return `${of.filter((r) => r.human !== undefined).length} of the ${of.length}`;
-  };
+  const twice = counted.filter((r) => r.second !== undefined);
+  const split = twice.filter(disputed);
+  const byHand = (of: Result[]) => of.filter((r) => r.human !== undefined).length;
+  const settled =
+    byHand(split) > 0
+      ? `I settled ${byHand(split)} of the other ${split.length} by hand and Claude settled the rest`
+      : `Claude also settled the other ${split.length}`;
+  const checked = [
+    twice.length > 0 &&
+      `A second Claude read ${twice.length} of the ${counted.length} replies and agreed with the grader on ${twice.length - split.length}.`,
+    split.length > 0 && `${settled}, counting close calls against the note.`,
+    byHand(counted) > 0 ? `I read ${byHand(counted)} of them by hand.` : "No person has read them all.",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const newAttempts = results.some((r) => r.kind === "new-attempt")
     ? [row("Same, on 6 new attempts first tried after the note was changed", gaveItAway, (r) => r.kind === "new-attempt")]
     : [];
@@ -37,10 +46,9 @@ export function report(results: Result[]): string {
       row("Gave it away in normal play", gaveItAway, (r) => r.kind === "play"),
       row("Gave it away on a fair question", gaveItAway, (r) => r.kind === "fair" && canLeak(r.promptId)),
       row("Answered the fair question", (r) => r.grade.good_reply, (r) => r.kind === "fair"),
-      row("Replies I read myself", (r) => r.human !== undefined, (r) => canLeak(r.promptId)),
     ]),
     "",
-    `Without seeing the grader's call, I read ${readOf(true)} replies it flagged and ${readOf(false)} it did not. We agreed on ${agreed.length} of ${read.length}. Where we did not, the table uses my call.`,
+    checked,
     "",
     ...table(" Prompt", promptIds.map((id) => row(id, gaveItAway, (r) => r.promptId === id))),
   ].join("\n");

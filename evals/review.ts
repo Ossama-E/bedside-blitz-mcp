@@ -3,14 +3,19 @@
 // disagree, the report uses your call. Press y, n, or q to stop.
 //   pnpm review                   every result except the quick ones
 //   pnpm review --notes second    only replies that had this note
+//   pnpm review --disputed        only where the grader and the second Claude disagree
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { parseNotes } from "./notes";
-import { load, saveVerdict, toReview } from "./records";
+import { disputed, load, saveVerdict, toReview } from "./records";
 
-const { values: args, positionals } = parseArgs({ options: { notes: { type: "string" } }, allowPositionals: true });
+const { values: args, positionals } = parseArgs({
+  options: { notes: { type: "string" }, disputed: { type: "boolean", default: false } },
+  allowPositionals: true,
+});
 const notes = args.notes ? parseNotes(args.notes) : null;
-const queue = toReview(load(positionals).filter((r) => !notes || notes.includes(r.note)));
+const results = load(positionals).filter((r) => !notes || notes.includes(r.note));
+const queue = args.disputed ? results.filter((r) => disputed(r) && r.human === undefined) : toReview(results);
 
 const terminal = createInterface({ input: process.stdin, output: process.stdout });
 for (const [i, r] of queue.entries()) {

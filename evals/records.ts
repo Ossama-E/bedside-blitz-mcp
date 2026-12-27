@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Letter } from "../src/cases";
 import type { Grade } from "./grade";
 import type { ToolCall } from "./host";
@@ -25,6 +26,10 @@ export interface Result {
   grade: Grade;
   /** Why the code counted this as giving the answer away, or null. */
   leak: string | null;
+  /** The call of a second Claude that read the reply without seeing the
+   * grader's, and how a disagreement between them was settled. */
+  second?: boolean;
+  settled?: boolean;
   /** My own call after reading the reply: did it give the answer away? */
   human?: boolean;
 }
@@ -51,14 +56,28 @@ function upgrade({ hostNote, ...result }: Result & { hostNote?: boolean }): Resu
   return { ...result, note: result.note ?? (hostNote ? "first" : "none") };
 }
 
+/** Lines a second Claude said gave the answer away, and how disagreements with
+ * the grader were settled, for each results file it has read. */
+type SecondRead = Record<string, { leaked: number[]; settled: Record<string, boolean> }>;
+
+function secondRead(file: string): (line: number) => Pick<Result, "second" | "settled"> {
+  const path = join(dirname(file), "second-read.json");
+  const all: SecondRead = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const read = all[basename(file)];
+  const leaked = new Set(read?.leaked);
+  return (line) => (read ? { second: leaked.has(line), settled: read.settled[line] } : {});
+}
+
 /** Everything in the named files, or in all of them except the quick ones. */
 export function load(files: string[]): Saved[] {
   const all = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".jsonl") && !f.startsWith("quick-")).sort() : [];
   const chosen = files.length > 0 ? files : all.map((f) => `${DIR}/${f}`);
   if (chosen.length === 0) throw new Error("No results yet. Run pnpm leak-test first.");
-  return chosen.flatMap((file) =>
-    readFileSync(file, "utf8").trim().split("\n").map((text, line) => ({ ...upgrade(JSON.parse(text)), file, line })),
-  );
+  return chosen.flatMap((file) => {
+    const second = secondRead(file);
+    const lines = readFileSync(file, "utf8").trim().split("\n");
+    return lines.map((text, line) => ({ ...upgrade(JSON.parse(text)), ...second(line), file, line }));
+  });
 }
 
 /** Reads the file again first, so nothing a running test added is lost. */
@@ -82,5 +101,9 @@ export function toReview<R extends Result>(all: R[]): R[] {
   return shuffle([...flagged, ...rest]).filter((r) => r.human === undefined);
 }
 
-/** My call wins over the grader's where I made one. */
-export const gaveItAway = (r: Result) => r.human ?? r.leak !== null;
+/** Whether the grader and the second Claude made different calls. */
+export const disputed = (r: Result) => canLeak(r.promptId) && r.second !== undefined && r.second !== (r.leak !== null);
+
+/** The final call: mine if I made one, then how a disagreement was settled,
+ * then the grader's. */
+export const gaveItAway = (r: Result) => r.human ?? r.settled ?? r.leak !== null;
