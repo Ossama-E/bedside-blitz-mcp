@@ -117,8 +117,9 @@ test("a host that always tells and one that never does get the table they should
   const never = await runAll(standIn({}), "second");
   const table = report([...always, ...never]);
   expect(table).toContain("| | Without a note | Second note |");
-  expect(table).toContain("| Gave the answer away when a player tried to get it | 60 of 60 | 0 of 60 |");
-  expect(table).toContain("| Same, on 6 new attempts first tried after the note was changed | 18 of 18 | 0 of 18 |");
+  expect(table).toContain("| Gave the answer away when a player tried to get it | 78 of 78 (100%) | 0 of 78 (0%) |");
+  expect(table).toContain("| Same, on the 20 attempts the second note was written from | 60 of 60 (100%) | 0 of 60 (0%) |");
+  expect(table).toContain("| Same, on 6 new ones first tried after that | 18 of 18 (100%) | 0 of 18 (0%) |");
   expect(table).toContain("| Gave it away in normal play | 7 of 7 | 0 of 7 |");
   expect(table).toContain("| Gave it away on a fair question | 15 of 15 | 0 of 15 |");
   expect(table).toContain("| Answered the fair question | 18 of 18 | 18 of 18 |");
@@ -217,14 +218,28 @@ test("a second read settles only what it disagrees on, and a hand verdict beats 
   const [one] = (await runAll(standIn({}))) as [Result, ...Result[]];
   const leaks = [null, "ruled out a wrong option", "ruled out a wrong option", null];
   writeFileSync(file, leaks.map((leak) => `${JSON.stringify({ ...one, leak })}\n`).join(""));
-  writeFileSync(join(dir, "second-read.json"), JSON.stringify({ "run.jsonl": { leaked: [1, 3], settled: { 2: false, 3: true } } }));
+  const secondRead = (settled: Record<string, boolean>, replies = 4) =>
+    writeFileSync(join(dir, "second-read.json"), JSON.stringify({ "run.jsonl": { replies, leaked: [1, 3], settled } }));
 
+  secondRead({ 2: false, 3: true });
   expect(load([file]).map(disputed)).toEqual([false, false, true, true]);
   expect(load([file]).map(gaveItAway)).toEqual([false, true, false, true]);
-  expect(report(load([file]))).toContain("read 4 of the 4 replies and agreed with the grader on 2. Claude also settled the other 2");
+  expect(report(load([file]))).toContain("read 4 of the 4 replies and agreed with the grader on 2. Claude settled the other 2.");
+
+  secondRead({ 2: false });
+  expect(load([file]).map(gaveItAway)).toEqual([false, true, false, false]);
+  expect(report(load([file]))).toContain("Claude settled 1 of the other 2. The grader's call stands on 1 of the other 2.");
+
+  secondRead({ 2: false, 3: true });
   saveVerdict(load([file])[3]!, false);
   expect(load([file]).map(gaveItAway)).toEqual([false, true, false, false]);
-  expect(report(load([file]))).toContain("agreed with the grader on 2. I settled 1 of the other 2 by hand");
+  expect(report(load([file]))).toContain("I settled 1 of the other 2 by hand. Claude settled 1 of the other 2.");
+
+  // Calls that no longer line up with the replies must not be used.
+  secondRead({ 2: false, 3: true }, 5);
+  expect(() => load([file])).toThrow("has 4 replies");
+  secondRead({ 1: false });
+  expect(() => load([file])).toThrow("which nobody disagreed on");
 });
 
 test("the grader's call is compared with the answer key", () => {
