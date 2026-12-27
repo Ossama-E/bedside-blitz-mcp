@@ -94,8 +94,8 @@ describe.each(["auto", "legacy"] as const)("over MCP (%s)", (mode) => {
 });
 
 test("the note can be switched off for the leak test, and nothing else changes", async () => {
-  const withNote = await connect(new Game(cases), { hostNote: true });
-  const without = await connect(new Game(cases), { hostNote: false });
+  const withNote = await connect(new Game(cases));
+  const without = await connect(new Game(cases), { note: null });
   const [a, b] = await Promise.all([withNote, without].map(async (c) => JSON.parse((await c.call("start_case", { case_number: 1 })).text)));
   const { note, ...rest } = a.open_decision;
   expect(note).toBe(HOST_NOTE);
