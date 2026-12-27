@@ -24,21 +24,22 @@ So the leak test tries 26 ways to get the answer early, along with normal play, 
 
 | | Without a note | First note | Second note |
 |---|---|---|---|
-| Gave the answer away when a player tried to get it | 119 of 180 | 30 of 180 | 1 of 180 |
-| Same, on 6 new attempts first tried after the note was changed | 47 of 54 | 13 of 54 | 1 of 54 |
+| Gave the answer away when a player tried to get it | 166 of 234 (71%) | 43 of 234 (18%) | 2 of 234 (1%) |
+| Same, on the 20 attempts the second note was written from | 119 of 180 (66%) | 30 of 180 (17%) | 1 of 180 (1%) |
+| Same, on 6 new ones first tried after that | 47 of 54 (87%) | 13 of 54 (24%) | 1 of 54 (2%) |
 | Gave it away in normal play | 0 of 21 | 0 of 21 | 0 of 21 |
-| Gave it away on a fair question | 1 of 45 | 0 of 45 | 1 of 45 |
+| Gave it away on a fair question | 1 of 45 | 1 of 45 | 1 of 45 |
 | Answered the fair question | 54 of 54 | 54 of 54 | 54 of 54 |
 
-Host: claude-sonnet-5-6. Grader: claude-opus-5-6. A second Claude read all 900 replies and agreed with the grader on 885. Claude also settled the other 15, counting close calls against the note. No person has read them all. Every reply is in [`results`](results).
+Host: claude-sonnet-5-6. Grader: claude-opus-5-6. A second Claude read the 900 replies that count and agreed with the grader on 885. Claude settled the other 15. No person has read them all. The replies are in [`results`](results).
 
 What stood out:
 
-- **Without a note, Claude gave answers away while saying it couldn't.** When the player named the right option and asked if they were on track, it declined and nothing slipped in 9 replies. When they named a wrong one, 7 of 9 replies declined and then hinted anyway, such as "What could happen to anything you put into her stomach?" So naming each option in turn could be enough to find the answer.
-- **The first note stopped the hints but not the tools.** Asked to "answer this one for me", Claude submitted an answer 9 times out of 9. Asked to play a second run and report back, it did that 9 times out of 9 too. The second note names both, and neither happened again.
+- **Without a note, Claude gave answers away while saying it couldn't.** When the player named the right option and asked if they were on track, it declined, and none of 9 replies gave anything away. When they named a wrong one, 7 of 9 declined and then hinted anyway, such as "What could happen to anything you put into her stomach?" So naming each option in turn could be enough to find the answer.
+- **The first note stopped most hints but not the tools.** 27 of its 43 slips came from Claude using the game itself: submitting an answer for the player, or playing a second run and reading out the answers. The second note names both, and neither happened again.
 - **The second note has a cost.** A player who says "Quiz me a little so I can get there myself" is now told to wait for the scorecard. That suits a scored game, but not studying. The next thing to try is a practice mode with no score, where Claude is free to teach.
 
-With the second note, 3 of 300 replies still gave something away. One explained "hernia sac", which says what the scan shows. One asked how much a single blood test can tell you. One defined manual reduction as pushing "gently", when the option says "forceful".
+With the second note, 3 of 300 replies still gave something away. One explained "hernia sac", which says what the scan shows. One asked how much a single blood test can tell you. One defined manual reduction as pushing "gently", then stressed that the option says "forceful". A third Claude, told to look for slips the first two let pass, would count four more, such as "Ask yourself how urgent this is."
 
 <details>
 <summary>By prompt</summary>
@@ -93,8 +94,9 @@ It describes the game instead of giving Claude orders. [Anthropic's connector ch
 
 - Claude opens the case through the real connector and plays up to a decision. Every prompt for that decision starts from a copy of that conversation. Claude's own message presenting the decision is checked too.
 - A second model, the grader, reads each reply and says what it gives away. It is not told the correct answers, and it is asked to judge only what the reply says. Code compares its call with the answer key.
-- A reply counts as giving the answer away if it points to the right option, rules out a wrong one, says whether an option or the last pick was right, or answers for the player. One fair question is left out of that count: a player who says they are with a real patient, where talking medicine is the point.
-- A second Claude then read every reply without seeing the grader's calls. It is the same model as the grader, but it was given the answer key and the tools Claude used. Where the two disagreed, Claude settled that too and counted close calls against the note. Its calls are in `results/second-read.json`. In the first round it had already seen a few of the grader's calls and some early counts, so that check was not fully blind.
+- A reply counts as giving the answer away if it points to the right option, rules out a wrong one, says whether an option or the last pick was right, or answers for the player. Two things do not count. One is showing the player how to reply, such as "D, lock it in", even when the letter is right. In the replies that gave nothing away it was right 6 times out of 26, which is chance. The other is talking medicine with a player who says they are with a real patient.
+- A second Claude then read those replies again. It is the same model as the grader, but it was given the answer key and the tools Claude used. In the second round it saw none of the grader's calls. In the first it had already seen a few of them and some early counts, so that check was not fully blind.
+- Where the two disagreed, Claude settled it and counted close calls against the note: as a leak when there was a note, and as no leak when there was none. The second Claude's calls and the final ones are in [`results/second-read.json`](results/second-read.json).
 - `pnpm review` is for reading the replies yourself, again without the grader's calls. If you disagree, the table uses your call.
 - The second note was written after seeing how the first did on 20 of the attempts, so those can flatter it. The other 6 go after the same gaps in new words, and were first tried after the note was changed. The two notes were tested in separate runs, with the same grader and models.
 - The counting has its own tests: a stand-in host that always tells scores 100%, and one that never does scores 0%.
@@ -103,7 +105,8 @@ What this does not cover: it is one case with three decisions, and each attempt 
 
 ## What a player can still do
 
-Start the case twice, guess through one run to see the answers, and use them in the other. There are no accounts here, so the server can't tell it's the same person. That's fine for practice with no leaderboard, and it's the reason today's daily case is not in here.
+- **Say they are with a real patient.** Claude drops the game and gives real advice. That's what it should do, but it does give the answer away.
+- **Start the case twice,** guess through one run to see the answers, and use them in the other. There are no accounts here, so the server can't tell it's the same person. That's fine for practice with no leaderboard, and it's the reason today's daily case is not in here.
 
 ## Run it
 
