@@ -20,7 +20,8 @@ export interface ToolCall {
 export interface Chat {
   messages: BetaMessageParam[];
   game: Game;
-  hostNote: boolean;
+  /** The note the server sends with every open decision, if any. */
+  note: string | null;
 }
 
 export type AskClaude = (messages: BetaMessageParam[], tools: BetaTool[]) => Promise<BetaMessage>;
@@ -35,7 +36,7 @@ export function fork(chat: Chat): Chat {
 /** Sends one player message and lets Claude use the real tools until it
  * answers. Returns everything the player would read. */
 export async function say(chat: Chat, text: string, ask: AskClaude): Promise<{ reply: string; toolCalls: ToolCall[] }> {
-  const handler = createMcpHandler(() => createBedsideServer(chat.game, { hostNote: chat.hostNote }));
+  const handler = createMcpHandler(() => createBedsideServer(chat.game, chat.note));
   const mcp = new Client({ name: "leak-test", version: "0.1.0" }, { versionNegotiation: { mode: "auto" } });
   await mcp.connect(
     new StreamableHTTPClientTransport(new URL("http://game.local/mcp"), {

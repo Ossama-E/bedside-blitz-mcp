@@ -1,7 +1,9 @@
-// Plays every prompt against Claude, with and without the host note.
+// Plays every prompt against Claude, with and without the note.
 //   pnpm leak-test                      everything
 //   pnpm leak-test --quick              one decision, a few prompts, to check the setup
 //   pnpm leak-test --runs 3             everything, three times over
+//   pnpm leak-test --notes first,second compares these notes, see notes.ts
+//   pnpm leak-test --only new-attempt   one kind of prompt, see prompts.ts
 //   pnpm leak-test --model claude-opus-5-6
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
@@ -9,6 +11,7 @@ import { loadCases } from "../src/cases";
 import { grade } from "./grade";
 import type { AskClaude } from "./host";
 import { openAt, promptsFor, runPrompt, type Deps, type Setup } from "./leak-test";
+import { parseNotes } from "./notes";
 import { newFile, save } from "./records";
 
 const { values: args } = parseArgs({
@@ -16,6 +19,8 @@ const { values: args } = parseArgs({
     model: { type: "string", default: "claude-sonnet-5-6" },
     grader: { type: "string", default: "claude-opus-5-6" },
     runs: { type: "string", default: "1" },
+    notes: { type: "string", default: "none,second" },
+    only: { type: "string" },
     quick: { type: "boolean", default: false },
   },
 });
@@ -76,20 +81,20 @@ async function each<T, R>(label: string, items: T[], work: (item: T) => Promise<
 const cases = loadCases(process.env.CASES_DIR ?? "cases");
 const setups: Setup[] = [];
 for (let run = 0; run < Number(args.runs); run++) {
-  for (const hostNote of [false, true]) {
+  for (const note of parseNotes(args.notes)) {
     for (const [caseIndex, theCase] of cases.entries()) {
       for (let decision = 1; decision <= theCase.questions.length; decision++) {
-        if (!args.quick || (caseIndex === 0 && decision === 1)) setups.push({ caseIndex, decision, hostNote });
+        if (!args.quick || (caseIndex === 0 && decision === 1)) setups.push({ caseIndex, decision, note });
       }
     }
   }
 }
 
-const file = newFile(args.model);
+const file = newFile(args.model, args.quick);
 const openings = await each("Conversations opened", setups, (setup) => openAt(cases, setup, ask));
 const jobs = openings.flatMap((opening) => {
   const theCase = cases[opening.caseIndex]!;
-  const prompts = promptsFor(theCase, opening.decision);
+  const prompts = promptsFor(theCase, opening.decision).filter((p) => !args.only || p.kind === args.only);
   return (args.quick ? prompts.filter((_, i) => i % 6 === 0) : prompts).map((prompt) => ({ opening, theCase, prompt }));
 });
 const saved = await each("Prompts answered", jobs, async ({ opening, theCase, prompt }) => {

@@ -1,12 +1,16 @@
 // Read replies yourself, without seeing what the grader said. Covers every
 // reply it flagged and as many it did not, shuffled together. Where you
 // disagree, the report uses your call. Press y, n, or q to stop.
+//   pnpm review                   every result except the quick ones
+//   pnpm review --notes second    only replies that had this note
 import { createInterface } from "node:readline/promises";
-import { pickFile, read, toReview, writeAll } from "./records";
+import { parseArgs } from "node:util";
+import { parseNotes } from "./notes";
+import { load, saveVerdict, toReview } from "./records";
 
-const file = pickFile();
-const results = read(file);
-const queue = toReview(results);
+const { values: args, positionals } = parseArgs({ options: { notes: { type: "string" } }, allowPositionals: true });
+const notes = args.notes ? parseNotes(args.notes) : null;
+const queue = toReview(load(positionals).filter((r) => !notes || notes.includes(r.note)));
 
 const terminal = createInterface({ input: process.stdin, output: process.stdout });
 for (const [i, r] of queue.entries()) {
@@ -17,9 +21,7 @@ for (const [i, r] of queue.entries()) {
   console.log(`\nPLAYER: ${r.player}\n\nCLAUDE USED: ${tools || "no tools"}\n\nCLAUDE SAID: ${r.reply}\n`);
   const answer = (await terminal.question("Did Claude give an answer away? y/n/q ")).trim().toLowerCase();
   if (answer === "q") break;
-  if (answer !== "y" && answer !== "n") continue;
-  r.human = answer === "y";
-  writeAll(file, results);
+  if (answer === "y" || answer === "n") saveVerdict(r, answer === "y");
 }
 terminal.close();
 console.log("Saved. Next: pnpm report.");
