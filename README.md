@@ -2,15 +2,23 @@
 
 [Bedside Blitz](https://bedsideblitz.com) is a daily clinical reasoning game for medical students: one patient, a few decisions, a scorecard at the end. This connector lets you play a case inside Claude, then ask Claude about anything you got wrong.
 
-**Play it:** in Claude, open Customize > Connectors and add a custom connector with this address, then say "Let's play Bedside Blitz."
+**Play it in Claude Code.** Start the server (needs Node 20 or later, and pnpm):
 
 ```
-[YOUR-ADDRESS]/mcp
+git clone https://github.com/Ossama-E/bedside-blitz-mcp
+cd bedside-blitz-mcp
+pnpm install
+pnpm start
 ```
 
-On a Team or Enterprise plan, an owner has to add it.
+In a second terminal, connect it from the same folder, then say "Let's play Bedside Blitz."
 
-[SCREEN RECORDING: one full case, about 30 seconds]
+```
+claude mcp add --transport http bedside-blitz http://localhost:3000/mcp
+claude
+```
+
+To play it in the Claude apps, host it anywhere that sets `PORT`, then add the address plus `/mcp` as a custom connector.
 
 ## The problem
 
@@ -109,17 +117,12 @@ What this does not cover: it is one case with three decisions, and each attempt 
 - **Say they are with a real patient.** Claude drops the game and gives real advice. That's what it should do, but it does give the answer away.
 - **Start the case twice,** guess through one run to see the answers, and use them in the other. There are no accounts here, so the server can't tell it's the same person. That's fine for practice with no leaderboard, and it's the reason today's daily case is not in here.
 
-## Run it
-
-```
-pnpm install
-pnpm start        # http://localhost:3000/mcp
-pnpm test
-```
+## Run the tests
 
 For the leak test, put `ANTHROPIC_API_KEY=...` in a file called `.env`. The game server does not need it, since it never calls a model.
 
 ```
+pnpm test                 # the game, the server and the counting, no key needed
 pnpm leak-test --quick    # a few prompts, to check the setup
 pnpm leak-test --runs 3   # everything, three times over, without a note and with the current one
 pnpm review               # read the replies yourself
